@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Christmas Magic Hand & Face AR</title>
+  <style>
+    :root {
+      --bg: #060811;
+      --panel: rgba(16, 21, 41, 0.78);
+      --border: rgba(255, 255, 255, 0.14);
+      --text: #f8fafc;
+      --gold: #facc15;
+      --red: #ef4444;
+      --cyan: #38bdf8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: radial-gradient(circle at 50% 0%, #172042, var(--bg) 72%);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 14px;
+    }
+
+    .stage-wrap {
+      position: relative;
+      width: min(92vw, 460px);
+      aspect-ratio: 9 / 16;
+      max-height: 76vh;
+      border-radius: 22px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #05070e;
+      box-shadow: 0 24px 65px rgba(0, 0, 0, 0.7), 0 0 35px rgba(250, 204, 21, 0.1);
+    }
+
+    video { display: none; }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .hud-top {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: space-between;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .badge {
+      background: var(--panel);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 11.5px;
+      line-height: 1.3;
+    }
+
+    .error-box {
+      position: absolute;
+      inset: 14px;
+      z-index: 4;
+      display: none;
+      flex-direction: column;
+      justify-content: center;
+      gap: 8px;
+      background: rgba(24, 10, 16, 0.92);
+      border: 1px solid rgba(248, 113, 113, 0.45);
+      border-radius: 16px;
+      padding: 16px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .controls {
+      width: min(92vw, 460px);
+      background: var(--panel);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 12px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      align-items: center;
+    }
+
+    button, select {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 7px 11px;
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: 0.16s ease;
+    }
+
+    button:hover, select:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    button.primary {
+      background: linear-gradient(135deg, var(--gold), #fb7185);
+      color: #090d1a;
+      font-weight: 700;
+      border: none;
+    }
+
+    button.active {
+      outline: 2px solid var(--gold);
+      background: rgba(250, 204, 21, 0.18);
+    }
+
+    .sliders {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      font-size: 12px;
+    }
+
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--gold);
+    }
+  </style>
+</head>
+<body>
+  <div class="stage-wrap">
+    <div class="hud-top">
+      <span class="badge" id="statusBadge">Chưa bật camera</span>
+      <span class="badge" id="aiBadge">AI: Chờ khởi tạo</span>
+    </div>
+
+    <div class="error-box" id="errorBox">
+      <strong style="color:#fca5a5;">Không thể mở camera</strong>
+      <div id="errorDetail"></div>
+      <div style="color:#cbd5e1; font-size:12px;">
+        Gợi ý: Chạy qua <code>http://localhost</code> hoặc <code>https</code>, kiểm tra quyền Camera trong trình duyệt/hệ điều hành, và đóng ứng dụng đang dùng camera.
+      </div>
+    </div>
+
+    <video id="webcam" autoplay playsinline muted></video>
+    <canvas id="outputCanvas"></canvas>
+  </div>
+
+  <div class="controls">
+    <div class="row">
+      <button class="primary" id="toggleCamBtn">Bật Camera</button>
+      <button id="giftBtn">Hộp quà bật nắp</button>
+      <button id="snowBtn" class="active">Tuyết rơi</button>
+      <select id="modeSelect" title="Chế độ hạt">
+        <option value="whiteSpark">Hạt trắng lấp lánh (giống video)</option>
+        <option value="goldMagic">Vàng kim & Ngôi sao</option>
+        <option value="festive">Đỏ - Vàng - Xanh Noel</option>
+      </select>
+    </div>
+
+    <div class="row" id="layerButtons">
+      <button class="active" data-layer="hands">Hạt & Vòng tay</button>
+      <button class="active" data-layer="reindeer">Sừng & Mũi đỏ</button>
+      <button class="active" data-layer="santa">Mũ & Râu Noel</button>
+      <button class="active" data-layer="stickers">Người tuyết & Xe tuần lộc</button>
+    </div>
+
+    <div class="sliders">
+      <label>
+        Số hạt sinh mỗi khung: <span id="densityLabel">28</span>
+        <input type="range" id="densityRange" min="6" max="55" value="28" />
+      </label>
+      <label>
+        Độ mờ vệt sáng: <span id="trailLabel">0.18</span>
+        <input type="range" id="trailRange" min="0.05" max="0.45" step="0.01" value="0.18" />
+      </label>
+    </div>
+  </div>
+
+  <script type="module">
+    import {
+      FilesetResolver,
+      HandLandmarker,
+      FaceLandmarker
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+    const video = document.getElementById("webcam");
+    const canvas = document.getElementById("outputCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const statusBadge = document.getElementById("statusBadge");
+    const aiBadge = document.getElementById("aiBadge");
+    const errorBox = document.getElementById("errorBox");
+    const errorDetail = document.getElementById("errorDetail");
+
+    const toggleCamBtn = document.getElementById("toggleCamBtn");
+    const giftBtn = document.getElementById("giftBtn");
+    const snowBtn = document.getElementById("snowBtn");
+    const modeSelect = document.getElementById("modeSelect");
+    const densityRange = document.getElementById("densityRange");
+    const trailRange = document.getElementById("trailRange");
+    const densityLabel = document.getElementById("densityLabel");
+    const trailLabel = document.getElementById("trailLabel");
+
+    const layers = {
+      hands: true,
+      reindeer: true,
+      santa: true,
+      stickers: true
+    };
+
+    let snowEnabled = true;
+    snowBtn.addEventListener("click", () => {
+      snowEnabled = !snowEnabled;
+      snowBtn.classList.toggle("active", snowEnabled);
+    });
+
+    document.querySelectorAll("#layerButtons button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const k = btn.dataset.layer;
+        layers[k] = !layers[k];
+        btn.classList.toggle("active", layers[k]);
+      });
+    });
+
+    densityRange.addEventListener("input", () => {
+      densityLabel.textContent = densityRange.value;
+    });
+    trailRange.addEventListener("input", () => {
+      trailLabel.textContent = Number(trailRange.value).toFixed(2);
+    });
+
+    const MODES = {
+      whiteSpark: {
+        colors: ["#ffffff", "#f8fafc", "#e0f2fe", "#fef9c3"],
+        ring: "#facc15",
+        starChance: 0.12
+      },
+      goldMagic: {
+        colors: ["#fef08a", "#facc15", "#f59e0b", "#fffbeb"],
+        ring: "#fde047",
+        starChance: 0.35
+      },
+      festive: {
+        colors: ["#ffffff", "#ef4444", "#22c55e", "#facc15", "#38bdf8"],
+        ring: "#fbbf24",
+        starChance: 0.25
+      }
+    };
+
+    let stream = null;
+    let running = false;
+    let handLandmarker = null;
+    let faceLandmarker = null;
+    let aiLoading = false;
+    let lastVideoTime = -1;
+    let lastFrameTime = performance.now();
+
+    const particles = [];
+    const snowFlakes = [];
+    const MAX_PARTICLES = 2400;
+    const prevHandPos = new Map();
+
+    // Trạng thái hộp quà 3D bằng hạt sáng
+    let giftAnim = 0; // 0 = tắt, chạy từ 1 -> 0 trong ~2.8 giây
+
+    for (let i = 0; i < 65; i++) {
+      snowFlakes.push({
+        x: Math.random(),
+        y: Math.random(),
+        r: 1 + Math.random() * 2.4,
+        speed: 0.04 + Math.random() * 0.08,
+        drift: (Math.random() - 0.5) * 0.04
+      });
+    }
+
+    class Particle {
+      constructor(x, y, vx, vy, size, color, life, isStar = false) {
+        this.x = x;
+        this.y = y;
+        this.vx = vx;
+        this.vy = vy;
+        this.size = size;
+        this.color = color;
+        this.life = life;
+        this.maxLife = life;
+        this.isStar = isStar;
+        this.rot = Math.random() * Math.PI * 2;
+        this.vRot = (Math.random() - 0.5) * 0.2;
+      }
+
+      update(dt) {
+        this.life -= dt;
+        this.vy += 22 * dt;
+        this.vx *= 0.985;
+        this.vy *= 0.985;
+        this.x += this.vx * dt;
+        this.y += this.vy * dt;
+        this.rot += this.vRot;
+      }
+
+      draw(ctx) {
+        const a = Math.max(0, this.life / this.maxLife);
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.rot);
+        ctx.fillStyle = this.color;
+        ctx.shadowColor = this.color;
+        ctx.shadowBlur = 9;
+
+        if (this.isStar) {
+          ctx.beginPath();
+          for (let i = 0; i < 10; i++) {
+            const rad = i % 2 === 0 ? this.size * 1.7 : this.size * 0.65;
+            const ang = (i * Math.PI) / 5;
+            if (i === 0) ctx.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+            else ctx.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+          }
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(0, 0, this.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    function addParticle(p) {
+      if (particles.length >= MAX_PARTICLES) particles.shift();
+      particles.push(p);
+    }
+
+    function burstParticles(x, y, count = 120, speedMult = 1.2) {
+      const cfg = MODES[modeSelect.value];
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = (35 + Math.random() * 230) * speedMult;
+        addParticle(
+          new Particle(
+            x,
+            y,
+            Math.cos(ang) * spd,
+            Math.sin(ang) * spd - 20,
+            1.4 + Math.random() * 3.1,
+            cfg.colors[Math.floor(Math.random() * cfg.colors.length)],
+            0.5 + Math.random() * 0.95,
+            Math.random() < cfg.starChance
+          )
+        );
+      }
+    }
+
+    function triggerGiftBox() {
+      giftAnim = 1;
+      const w = canvas.width || 540;
+      const h = canvas.height || 960;
+      burstParticles(w * 0.5, h * 0.55, 110, 1.1);
+    }
+
+    giftBtn.addEventListener("click", triggerGiftBox);
+
+    function showError(msg) {
+      errorDetail.textContent = msg;
+      errorBox.style.display = "flex";
+      statusBadge.textContent = "Lỗi camera";
+    }
+
+    function hideError() {
+      errorBox.style.display = "none";
+    }
+
+    async function acquireMediaStream() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error(
+          "Trình duyệt không hỗ trợ mediaDevices.getUserMedia hoặc trang chưa mở qua http://localhost / https."
+        );
+      }
+
+      const candidates = [
+        { video: { facingMode: "user", width: { ideal: 720 }, height: { ideal: 1280 } }, audio: false },
+        { video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false },
+        { video: { facingMode: "user" }, audio: false },
+        { video: true, audio: false }
+      ];
+
+      let lastErr = null;
+      for (const constraints of candidates) {
+        try {
+          return await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      throw lastErr || new Error("Không thể truy cập thiết bị camera.");
+    }
+
+    async function initMediaPipeBackground() {
+      if (handLandmarker && faceLandmarker) {
+        aiBadge.textContent = "AI: Sẵn sàng";
+        return;
+      }
+      if (aiLoading) return;
+      aiLoading = true;
+      aiBadge.textContent = "AI: Đang tải...";
+
+      try {
+        const vision = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+        );
+
+        const [handRes, faceRes] = await Promise.all([
+          HandLandmarker.createFromOptions(vision, {
+            baseOptions: {
+              modelAssetPath:
+                "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task",
+              delegate: "GPU"
+            },
+            runningMode: "VIDEO",
+            numHands: 2
+          }),
+          FaceLandmarker.createFromOptions(vision, {
+            baseOptions: {
+              modelAssetPath:
+                "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task",
+              delegate: "GPU"
+            },
+            runningMode: "VIDEO",
+            numFaces: 1
+          })
+        ]);
+
+        handLandmarker = handRes;
+        faceLandmarker = faceRes;
+        aiBadge.textContent = "AI: Sẵn sàng";
+      } catch (err) {
+        console.error(err);
+        aiBadge.textContent = "AI: Lỗi tải model";
+      } finally {
+        aiLoading = false;
+      }
+    }
+
+    async function startCamera() {
+      hideError();
+      statusBadge.textContent = "Đang xin quyền camera...";
+
+      stream = await acquireMediaStream();
+      video.srcObject = stream;
+      await video.play();
+
+      canvas.width = video.videoWidth || 540;
+      canvas.height = video.videoHeight || 960;
+
+      running = true;
+      toggleCamBtn.textContent = "Tắt Camera";
+      statusBadge.textContent = "Camera đang hoạt động";
+      lastFrameTime = performance.now();
+      requestAnimationFrame(renderLoop);
+
+      // Tải AI bất đồng bộ để camera lên hình ngay lập tức
+      initMediaPipeBackground();
+    }
+
+    function stopCamera() {
+      running = false;
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = null;
+      }
+      video.srcObject = null;
+      toggleCamBtn.textContent = "Bật Camera";
+      statusBadge.textContent = "Đã tắt camera";
+    }
+
+    toggleCamBtn.addEventListener("click", async () => {
+      if (running) {
+        stopCamera();
+      } else {
+        try {
+          await startCamera();
+        } catch (err) {
+          showError(`${err.name || "Lỗi"}: ${err.message || err}`);
+        }
+      }
+    });
+
+    function mirrorPt(lm) {
+      return {
+        x: (1 - lm.x) * canvas.width,
+        y: lm.y * canvas.height
+      };
+    }
+
+    function processHand(lms, handIdx) {
+      const cfg = MODES[modeSelect.value];
+      const palmIds = [0, 5, 9, 13, 17];
+      let px = 0, py = 0;
+      palmIds.forEach((id) => {
+        const pt = mirrorPt(lms[id]);
+        px += pt.x;
+        py += pt.y;
+      });
+      px /= palmIds.length;
+      py /= palmIds.length;
+
+      const wrist = mirrorPt(lms[0]);
+      const middleTip = mirrorPt(lms[12]);
+      const handSpan = Math.max(36, Math.hypot(middleTip.x - wrist.x, middleTip.y - wrist.y));
+
+      const prev = prevHandPos.get(handIdx);
+      const speed = prev ? Math.hypot(px - prev.x, py - prev.y) : 0;
+      prevHandPos.set(handIdx, { x: px, y: py });
+
+      // Vẫy tay nhanh -> kích hoạt hộp quà bật nắp & bùng hạt
+      if (speed > 38 && layers.hands) {
+        burstParticles(px, py, 36, 1.15);
+        if (giftAnim <= 0.15) {
+          triggerGiftBox();
+        }
+      }
+
+      if (!layers.hands) return;
+
+      // Vòng sáng vàng quanh tay (như vòng sáng trên tay trong video)
+      ctx.save();
+      ctx.strokeStyle = cfg.ring;
+      ctx.lineWidth = Math.max(2.5, handSpan * 0.025);
+      ctx.shadowColor = cfg.ring;
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.arc(px, py, handSpan * 0.24, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Tỏa hạt sáng trắng/lấp lánh dày đặc từ lòng bàn tay & các ngón
+      const density = Number(densityRange.value);
+      const tips = [4, 8, 12, 16, 20];
+      for (let i = 0; i < density; i++) {
+        const useTip = i % 4 === 0;
+        const origin = useTip
+          ? mirrorPt(lms[tips[i % tips.length]])
+          : {
+              x: px + (Math.random() - 0.5) * handSpan * 0.95,
+              y: py + (Math.random() - 0.5) * handSpan * 0.95
+            };
+
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 20 + Math.random() * 140 + speed * 1.3;
+        addParticle(
+          new Particle(
+            origin.x,
+            origin.y,
+            Math.cos(ang) * spd,
+            Math.sin(ang) * spd - 30,
+            1.3 + Math.random() * 2.8,
+            cfg.colors[Math.floor(Math.random() * cfg.colors.length)],
+            0.4 + Math.random() * 0.7,
+            Math.random() < cfg.starChance
+          )
+        );
+      }
+    }
+
+    function processFace(lms) {
+      const forehead = mirrorPt(lms[10]);
+      const nose = mirrorPt(lms[1]);
+      const chin = mirrorPt(lms[152]);
+      const upperLip = mirrorPt(lms[13]);
+      const leftCheek = mirrorPt(lms[234]);
+      const rightCheek = mirrorPt(lms[454]);
+
+      const faceW = Math.hypot(rightCheek.x - leftCheek.x, rightCheek.y - leftCheek.y);
+      const faceH = Math.hypot(chin.x - forehead.x, chin.y - forehead.y);
+      const angle = Math.atan2(rightCheek.y - leftCheek.y, rightCheek.x - leftCheek.x);
+
+      // 1. Sừng tuần lộc vàng & mũi đỏ
+      if (layers.reindeer) {
+        ctx.save();
+        ctx.translate(forehead.x, forehead.y - faceH * 0.14);
+        ctx.rotate(angle);
+        ctx.strokeStyle = "#facc15";
+        ctx.shadowColor = "#f59e0b";
+        ctx.shadowBlur = 14;
+        ctx.lineWidth = Math.max(3.5, faceW * 0.028);
+        ctx.lineCap = "round";
+
+        for (const dir of [-1, 1]) {
+          ctx.save();
+          ctx.scale(dir, 1);
+          ctx.beginPath();
+          ctx.moveTo(faceW * 0.14, 0);
+          ctx.quadraticCurveTo(faceW * 0.34, -faceH * 0.24, faceW * 0.42, -faceH * 0.46);
+          ctx.moveTo(faceW * 0.25, -faceH * 0.15);
+          ctx.lineTo(faceW * 0.13, -faceH * 0.28);
+          ctx.moveTo(faceW * 0.34, -faceH * 0.3);
+          ctx.lineTo(faceW * 0.26, -faceH * 0.43);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+
+        // Mũi đỏ phát sáng
+        ctx.save();
+        ctx.fillStyle = "#ff2e4c";
+        ctx.shadowColor = "#ff2e4c";
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.arc(nose.x, nose.y, Math.max(5.5, faceW * 0.042), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 2. Mũ ông già Noel + râu & ria mép bằng hạt sáng trắng
+      if (layers.santa) {
+        ctx.save();
+        ctx.translate(forehead.x, forehead.y - faceH * 0.08);
+        ctx.rotate(angle);
+
+        ctx.fillStyle = "#ef4444";
+        ctx.shadowColor = "#ef4444";
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.moveTo(-faceW * 0.48, 0);
+        ctx.quadraticCurveTo(-faceW * 0.08, -faceH * 0.65, faceW * 0.54, -faceH * 0.32);
+        ctx.lineTo(faceW * 0.45, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.roundRect(-faceW * 0.52, -faceH * 0.05, faceW * 1.04, faceH * 0.12, 10);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(faceW * 0.56, -faceH * 0.32, faceW * 0.11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Ria mép & râu trắng tạo từ hạt sáng
+        for (let i = 0; i < 14; i++) {
+          const isMustache = i < 5;
+          const t = isMustache ? i / 4 - 0.5 : (i - 5) / 8 - 0.5;
+          const bx = isMustache
+            ? upperLip.x + t * faceW * 0.42
+            : chin.x + t * faceW * 0.68;
+          const by = isMustache
+            ? upperLip.y + Math.abs(t) * faceH * 0.04
+            : chin.y - faceH * 0.04 + (1 - Math.abs(t) * 1.4) * faceH * 0.15;
+
+          addParticle(
+            new Particle(
+              bx,
+              by,
+              t * 22,
+              14 + Math.random() * 24,
+              1.4 + Math.random() * 2.1,
+              "#ffffff",
+              0.32 + Math.random() * 0.25,
+              false
+            )
+          );
+        }
+      }
+
+      // 3. Sticker người tuyết & xe tuần lộc bay trên cao (giống các cảnh đầu/giữa video)
+      if (layers.stickers) {
+        const t = performance.now() * 0.001;
+        const sleighX = canvas.width * (0.52 + Math.sin(t * 0.9) * 0.22);
+        const sleighY = Math.max(46, forehead.y - faceH * 0.72 + Math.cos(t * 1.8) * 8);
+
+        ctx.save();
+        ctx.font = `${Math.max(22, Math.round(faceW * 0.15))}px system-ui, Apple Color Emoji, Segoe UI Emoji`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("🛷🦌", sleighX, sleighY);
+
+        const snowX = canvas.width * 0.76;
+        const snowY = canvas.height * (0.58 + Math.sin(t * 1.4) * 0.04);
+        ctx.fillText("⛄", snowX, snowY);
+        ctx.restore();
+      }
+    }
+
+    function drawParticleGiftBox(dt) {
+      if (giftAnim <= 0) return;
+      giftAnim = Math.max(0, giftAnim - dt * 0.36);
+
+      const progress = 1 - giftAnim; // 0 -> 1
+      const lidLift = Math.min(1, Math.max(0, (progress - 0.25) / 0.65)) * 46;
+      const cx = canvas.width * 0.5;
+      const cy = canvas.height * 0.56;
+      const size = Math.min(canvas.width, canvas.height) * 0.34;
+      const half = size * 0.5;
+
+      // Vẽ khung thân hộp và nắp bật mở bằng các hạt sáng đa sắc (đỏ, xanh lá, vàng, trắng)
+      const edgeColors = ["#ef4444", "#22c55e", "#facc15", "#ffffff"];
+      const step = 12;
+
+      for (let d = -half; d <= half; d += step) {
+        const col = edgeColors[Math.abs(Math.floor(d / step)) % edgeColors.length];
+        const pts = [
+          // Cạnh trên & dưới thân hộp
+          [cx + d, cy - half + 16],
+          [cx + d, cy + half],
+          // Cạnh trái & phải thân hộp
+          [cx - half, cy + d * 0.85 + 8],
+          [cx + half, cy + d * 0.85 + 8],
+          // Nắp hộp bay lên trên
+          [cx + d * 1.08, cy - half - 6 - lidLift]
+        ];
+
+        for (const [gx, gy] of pts) {
+          addParticle(
+            new Particle(
+              gx + (Math.random() - 0.5) * 5,
+              gy + (Math.random() - 0.5) * 5,
+              (Math.random() - 0.5) * 18,
+              -12 - Math.random() * 22,
+              1.6 + Math.random() * 2.2,
+              col,
+              0.24 + Math.random() * 0.16,
+              Math.random() < 0.15
+            )
+          );
+        }
+      }
+    }
+
+    function drawSnow(dt) {
+      if (!snowEnabled) return;
+      ctx.save();
+      ctx.fillStyle = "rgba(255, 255, 255, 0.82)";
+      for (const s of snowFlakes) {
+        s.y += s.speed * dt;
+        s.x += s.drift * dt;
+        if (s.y > 1) {
+          s.y = -0.02;
+          s.x = Math.random();
+        }
+        if (s.x > 1) s.x = 0;
+        if (s.x < 0) s.x = 1;
+
+        ctx.beginPath();
+        ctx.arc(s.x * canvas.width, s.y * canvas.height, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function renderLoop(now) {
+      if (!running) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+      lastFrameTime = now;
+
+      if (video.videoWidth && video.videoHeight) {
+        if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+        }
+      }
+
+      // Vẽ hình ảnh từ camera lật ngang như gương
+      ctx.save();
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+
+      // Lớp mờ nhẹ tạo vệt sáng lung linh cho hạt
+      ctx.fillStyle = `rgba(6, 8, 17, ${Number(trailRange.value)})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      drawSnow(dt);
+
+      if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
+        lastVideoTime = video.currentTime;
+        const ts = performance.now();
+
+        if (handLandmarker) {
+          const hRes = handLandmarker.detectForVideo(video, ts);
+          if (hRes.landmarks?.length) {
+            hRes.landmarks.forEach((lms, idx) => processHand(lms, idx));
+          }
+        }
+
+        if (faceLandmarker) {
+          const fRes = faceLandmarker.detectForVideo(video, ts);
+          if (fRes.faceLandmarks?.length) {
+            processFace(fRes.faceLandmarks[0]);
+          }
+        }
+      }
+
+      drawParticleGiftBox(dt);
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        particles[i].update(dt);
+        particles[i].draw(ctx);
+        if (particles[i].life <= 0) {
+          particles.splice(i, 1);
+        }
+      }
+
+      requestAnimationFrame(renderLoop);
+    }
+  </script>
+</body>
+</html>
